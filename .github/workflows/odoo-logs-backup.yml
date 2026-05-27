@@ -1,0 +1,47 @@
+name: Odoo.sh SSH Connection Test
+
+on:
+  workflow_dispatch:   # Manual trigger from the Actions tab
+
+
+jobs:
+  ssh-test:
+    name: Test SSH → Odoo.sh
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      # ── 1. Write SSH private key ───────────────────────────────────────────
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.ODOO_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+
+      # ── 2. Trust the remote host (avoid interactive prompt) ────────────────
+      - name: Add Odoo.sh host to known_hosts
+        run: |
+          ssh-keyscan -p "${{ secrets.ODOO_SSH_PORT || '22' }}" \
+            -H "${{ secrets.ODOO_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+          echo "Host key recorded."
+
+      # ── 3. Connect and echo "hello world" on the remote bash terminal ──────
+      - name: SSH into Odoo.sh and echo hello world
+        run: |
+          ssh \
+            -i ~/.ssh/id_rsa \
+            -p "${{ secrets.ODOO_SSH_PORT || '22' }}" \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            -o BatchMode=yes \
+            "${{ secrets.ODOO_SSH_USER }}@${{ secrets.ODOO_SSH_HOST }}" \
+            'echo "hello world"'
+
+      # ── 4. Report result ───────────────────────────────────────────────────
+      - name: Report success
+        run: echo "✅ SSH connection to Odoo.sh succeeded and hello world was echoed."
+
+      # ── 5. Always clean up the private key ────────────────────────────────
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_rsa
